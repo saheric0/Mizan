@@ -99,6 +99,10 @@
 </div>
 
 <div class="container">
+  <div id="top-next-prayer" class="card" style="background:linear-gradient(135deg,#0d9488,#0f766e); color:#fff; border:none; padding:10px 14px; text-align:center; margin-bottom:10px;">
+    <div style="font-size:0.78rem; opacity:0.95;" id="top-np-name">⏳ الصلاة القادمة</div>
+    <div style="font-size:1.4rem; font-weight:800; direction:ltr; margin-top:2px;" id="top-np-time">--:--:--</div>
+  </div>
   <!-- Always-visible Dashboard -->
   <div class="card insights-card">
     <div style="display:flex; justify-content:space-between; align-items:center;">
@@ -528,7 +532,25 @@ let workTimerRunning = false, workInterval = null, workSessionSeconds = 0;
 let currentQiblaDeg = 136, compassActive = false;
 
 function saveState() { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
-function showToast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 2600); }
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2600);
+  if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+    try { new Notification('ميزان', { body: msg }); } catch (e) {}
+  }
+}
+function requestNotifPerm() {
+  if (typeof Notification === 'undefined') return showToast('المتصفح لا يدعم الإشعارات');
+  Notification.requestPermission().then(res => {
+    if (res === 'granted') {
+      showToast('✓ تم تفعيل إشعارات ميزان بنجاح!');
+    } else {
+      showToast('تم رفض الإذن — فعّله من إعدادات المتصفح');
+    }
+    renderNotifCenter();
+  });
+}
 function getAllCities() { return { ...DEFAULT_CITIES, ...(state.customCities || {}) }; }
 function getHijriLabel() {
   try { return new Intl.DateTimeFormat('ar-SA-u-ca-islamic', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date()); }
@@ -676,9 +698,13 @@ function renderNotifCenter() {
   if (badge) badge.textContent = list.length;
   const dr = document.getElementById('notif-drawer');
   if (dr) {
-    dr.innerHTML = list.length
+    const needPerm = (typeof Notification !== 'undefined' && Notification.permission !== 'granted');
+    const permBtn = needPerm
+      ? '<button class="btn-primary" style="width:100%; margin-bottom:8px;" onclick="requestNotifPerm()">🔔 تفعيل إشعارات الموبايل</button>'
+      : '<div style="font-size:0.75rem; color:var(--success); font-weight:700; margin-bottom:6px; text-align:center;">✓ إشعارات الموبايل مفعّلة</div>';
+    dr.innerHTML = permBtn + (list.length
       ? list.map(item => '<div style="border-bottom:1px solid var(--border); padding:4px 0;">' + item + '</div>').join('')
-      : '<div style="text-align:center; color:var(--success); font-weight:700;">🎉 لا توجد تذكيرات متبقية حالياً!</div>';
+      : '<div style="text-align:center; color:var(--success); font-weight:700;">🎉 لا توجد تذكيرات متبقية حالياً!</div>');
   }
 }
 
@@ -1145,6 +1171,18 @@ function updateNextPrayerCountdown() {
   nameEl.textContent = `⏳ متبقي على صلاة ${next.name}`;
   cdEl.textContent = [hh, mm, ss].map(v => String(v).padStart(2, '0')).join(':');
   const adhanKey = `${getTodayStr()}_${next.name}`;
+  const topName = document.getElementById('top-np-name');
+  const topTime = document.getElementById('top-np-time');
+  if (topName && topTime) {
+    if (diffSec <= 600 && diffSec > 0) {
+      topName.textContent = `🕌 يلا نجهز عشان صلاة ${next.name}`;
+    } else if (diffSec === 0) {
+      topName.textContent = `🕌 حان الآن وقت أذان ${next.name}!`;
+    } else {
+      topName.textContent = `⏳ متبقي على صلاة ${next.name}`;
+    }
+    topTime.textContent = [hh, mm, ss].map(v => String(v).padStart(2, '0')).join(':');
+  }
   if (diffSec === 0 && lastAdhanKey !== adhanKey) {
     lastAdhanKey = adhanKey;
     showToast(`🕌 حان الآن وقت أذان ${next.name}`);
@@ -1239,6 +1277,7 @@ function confirmRestore() {
 // Init once
 renderMosque();
 updateInsights();
+updateNextPrayerCountdown();
 </script>
 </body>
 </html>
